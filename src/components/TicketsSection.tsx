@@ -51,9 +51,6 @@ export default function TicketsSection() {
           <h2 className="text-xl font-bold tracking-tight" style={{ color: INK }}>
             Event Tickets
           </h2>
-          <p className="text-sm" style={{ color: MUTED }}>
-            Purchased tickets with student WhatsApp numbers for direct contact.
-          </p>
         </div>
         <button
           onClick={fetchTickets}

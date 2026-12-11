@@ -247,11 +247,8 @@ export default function AccommodationsSection() {
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h2 className="text-xl font-bold tracking-tight" style={{ color: INK }}>
-            Accommodations Management
+            Accommodations
           </h2>
-          <p className="text-sm" style={{ color: MUTED }}>
-            Listings, room details, prices, contact info, photo & video media.
-          </p>
         </div>
         <div className="flex items-center gap-3">
           <button
@@ -398,8 +395,8 @@ export default function AccommodationsSection() {
 
       {/* Modal */}
       {isModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
-          <div className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl bg-white p-6 shadow-xl">
+        <div className="fixed inset-0 z-50 overflow-y-auto bg-white">
+          <div className="mx-auto max-w-4xl px-4 py-8">
             <div className="mb-6 flex items-center justify-between border-b pb-4" style={{ borderColor: BORDER }}>
               <h3 className="text-lg font-bold" style={{ color: INK }}>
                 {editingItem ? 'Edit Accommodation' : 'Add Accommodation Listing'}
@@ -439,7 +436,7 @@ export default function AccommodationsSection() {
                     value={price}
                     onChange={(e) => setPrice(e.target.value)}
                     placeholder="250000"
-                    className="w-full rounded-lg border px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    className="w-full rounded-lg border px-3.5 py-2.5 text-sm tabular-nums focus:outline-none focus:ring-2 focus:ring-blue-500"
                     style={{ borderColor: BORDER, color: INK }}
                   />
                 </div>
@@ -455,6 +452,20 @@ export default function AccommodationsSection() {
                     className="w-full rounded-lg border px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
                     style={{ borderColor: BORDER, color: INK }}
                   />
+                  <div className="mt-1.5 flex flex-wrap gap-1">
+                    {['Self-Contain', '1 Bedroom', '2 Bedroom', 'Shared'].map((rt) => (
+                      <button
+                        key={rt}
+                        type="button"
+                        onClick={() => setRoomType(rt)}
+                        className={`rounded-md border px-2 py-0.5 text-[11px] font-semibold ${
+                          roomType === rt ? 'bg-[#EEF2FC] border-[#2F4EA2] text-[#2F4EA2]' : 'bg-white border-gray-200 text-gray-600'
+                        }`}
+                      >
+                        {rt}
+                      </button>
+                    ))}
+                  </div>
                 </div>
                 <div>
                   <label className="mb-1 block text-sm font-semibold" style={{ color: INK }}>
@@ -484,6 +495,20 @@ export default function AccommodationsSection() {
                     className="w-full rounded-lg border px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
                     style={{ borderColor: BORDER, color: INK }}
                   />
+                  <div className="mt-1.5 flex flex-wrap gap-1">
+                    {['Choba', 'Alakahia', 'Aluu', 'Ozuoba', 'Back of Chem'].map((loc) => (
+                      <button
+                        key={loc}
+                        type="button"
+                        onClick={() => setLocation(`${loc}, Port Harcourt`)}
+                        className={`rounded-md border px-2 py-0.5 text-[11px] font-semibold ${
+                          location.startsWith(loc) ? 'bg-[#EEF2FC] border-[#2F4EA2] text-[#2F4EA2]' : 'bg-white border-gray-200 text-gray-600'
+                        }`}
+                      >
+                        {loc}
+                      </button>
+                    ))}
+                  </div>
                 </div>
                 <div>
                   <label className="mb-1 block text-sm font-semibold" style={{ color: INK }}>
@@ -526,6 +551,29 @@ export default function AccommodationsSection() {
                   className="w-full rounded-lg border px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
                   style={{ borderColor: BORDER, color: INK }}
                 />
+                <div className="mt-1.5 flex flex-wrap gap-1.5">
+                  {['Water', 'Prepaid Meter', '24/7 Security', 'Tiled Floor', 'Fenced', 'Wardrobe', 'Kitchen'].map((item) => {
+                    const list = amenitiesInput.split(',').map((s) => s.trim()).filter(Boolean)
+                    const active = list.some((s) => s.toLowerCase() === item.toLowerCase())
+                    return (
+                      <button
+                        key={item}
+                        type="button"
+                        onClick={() => {
+                          const next = active
+                            ? list.filter((s) => s.toLowerCase() !== item.toLowerCase())
+                            : [...list, item]
+                          setAmenitiesInput(next.join(', '))
+                        }}
+                        className={`rounded-md border px-2 py-0.5 text-[11px] font-semibold ${
+                          active ? 'bg-[#EEF2FC] border-[#2F4EA2] text-[#2F4EA2]' : 'bg-white border-gray-200 text-gray-600'
+                        }`}
+                      >
+                        {active ? '✓ ' : '+ '}{item}
+                      </button>
+                    )
+                  })}
+                </div>
               </div>
 
               {/* Photo Uploads */}

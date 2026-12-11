@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { supabase } from '../lib/supabase'
-import { RefreshIcon, Wallet01Icon, Book01Icon, Key01Icon, House01Icon, Calendar03Icon, Search01Icon } from 'hugeicons-react'
+import { RefreshIcon, Search01Icon } from 'hugeicons-react'
 
 const PRIMARY = '#2F4EA2'
 const INK = '#111827'
@@ -9,7 +9,7 @@ const BORDER = '#BFC3C6'
 
 interface LedgerItem {
   id: string
-  type: 'cbt' | 'pdf' | 'inspection' | 'ticket'
+  type: 'jamb' | 'cbt' | 'pdf' | 'inspection' | 'ticket'
   studentName: string
   studentEmail: string
   description: string
@@ -25,6 +25,7 @@ export default function FinancialLedgerSection() {
   const [searchTerm, setSearchTerm] = useState('')
   const [filterType, setFilterType] = useState<string>('all')
   const [timeWindow, setTimeWindow] = useState<'all' | 'month' | 'week'>('all')
+  const [selectedMetric, setSelectedMetric] = useState<'all' | 'jamb' | 'cbt' | 'pdf' | 'inspection' | 'ticket'>('all')
 
   const fetchLedgerData = async () => {
     setLoading(true)
@@ -67,7 +68,18 @@ export default function FinancialLedgerSection() {
         const studentName = profileNameMap.get(wh.user_id) || 'Student'
         const studentEmail = profileEmailMap.get(wh.user_id) || 'N/A'
         
-        if (wh.product_type === 'cbt') {
+        if (wh.product_type === 'jamb') {
+          items.push({
+            id: `jamb-${wh.id}`,
+            type: 'jamb',
+            studentName,
+            studentEmail,
+            description: 'JAMB UTME subscription',
+            amount: Number(wh.amount) || 1000,
+            date: wh.created_at,
+            reference: wh.trans_ref || 'FW-WEBHOOK',
+          })
+        } else if (wh.product_type === 'cbt') {
           items.push({
             id: `cbt-${wh.id}`,
             type: 'cbt',
@@ -141,11 +153,12 @@ export default function FinancialLedgerSection() {
   if (timeWindow === 'month') windowStart.setMonth(windowStart.getMonth() - 1)
   const windowedLedger = timeWindow === 'all' ? ledger : ledger.filter((item) => new Date(item.date) >= windowStart)
 
+  const totalJamb = windowedLedger.filter((i) => i.type === 'jamb').reduce((sum, i) => sum + i.amount, 0)
   const totalCbt = windowedLedger.filter((i) => i.type === 'cbt').reduce((sum, i) => sum + i.amount, 0)
   const totalPdf = windowedLedger.filter((i) => i.type === 'pdf').reduce((sum, i) => sum + i.amount, 0)
   const totalInspection = windowedLedger.filter((i) => i.type === 'inspection').reduce((sum, i) => sum + i.amount, 0)
   const totalTickets = windowedLedger.filter((i) => i.type === 'ticket').reduce((sum, i) => sum + i.amount, 0)
-  const overallTotal = totalCbt + totalPdf + totalInspection + totalTickets
+  const overallTotal = totalJamb + totalCbt + totalPdf + totalInspection + totalTickets
 
   const filteredItems = windowedLedger.filter((item) => {
     const searchLower = searchTerm.toLowerCase()
@@ -169,14 +182,9 @@ export default function FinancialLedgerSection() {
     <div className="space-y-6">
       {/* Header */}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h2 className="text-2xl font-bold tracking-tight" style={{ color: INK }}>
-            Financial Ledger
-          </h2>
-          <p className="text-sm mt-1" style={{ color: MUTED }}>
-            Real-time audit log of all payments and income across Campus Guide features.
-          </p>
-        </div>
+        <h2 className="text-2xl font-bold tracking-tight" style={{ color: INK }}>
+          Financial Ledger
+        </h2>
 
         <button
           onClick={fetchLedgerData}
@@ -188,43 +196,41 @@ export default function FinancialLedgerSection() {
         </button>
       </div>
 
-      {/* Summary Cards */}
-      <div className="grid gap-4 grid-cols-1 sm:grid-cols-2 lg:grid-cols-5">
-        <div className="rounded-xl border bg-white p-5 shadow-sm border-l-4 border-l-blue-600 transition-all hover:shadow-md" style={{ borderColor: BORDER }}>
-          <div className="flex items-center justify-between text-slate-400">
-            <span className="text-xs font-bold uppercase tracking-wider">Total Revenue</span>
-            <Wallet01Icon size={18} style={{ color: PRIMARY }} />
-          </div>
-          <p className="mt-2 text-2xl font-bold tracking-tight tabular-nums" style={{ color: INK, fontVariantNumeric: "tabular-nums" }}>₦{overallTotal.toLocaleString()}</p>
+      {/* Single Revenue Metric Selector */}
+      <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border bg-white px-5 py-4" style={{ borderColor: BORDER }}>
+        <div className="flex items-center gap-3">
+          <label htmlFor="ledger-metric-select" className="text-xs font-semibold uppercase tracking-wider" style={{ color: MUTED }}>
+            Revenue
+          </label>
+          <select
+            id="ledger-metric-select"
+            value={selectedMetric}
+            onChange={(e) => setSelectedMetric(e.target.value as typeof selectedMetric)}
+            className="rounded-lg border bg-white px-3 py-1.5 text-sm font-semibold focus:outline-none"
+            style={{ borderColor: BORDER, color: INK }}
+          >
+            <option value="all">Total Revenue</option>
+            <option value="jamb">JAMB UTME</option>
+            <option value="cbt">CBT Practice</option>
+            <option value="pdf">PDF Questions</option>
+            <option value="inspection">Inspections</option>
+            <option value="ticket">Event Tickets</option>
+          </select>
         </div>
-        <div className="rounded-xl border bg-white p-5 shadow-sm border-l-4 border-l-indigo-500 transition-all hover:shadow-md" style={{ borderColor: BORDER }}>
-          <div className="flex items-center justify-between text-slate-400">
-            <span className="text-xs font-bold uppercase tracking-wider">CBT Practice</span>
-            <Key01Icon size={18} className="text-indigo-500" />
-          </div>
-          <p className="mt-2 text-2xl font-bold tracking-tight tabular-nums" style={{ color: INK, fontVariantNumeric: "tabular-nums" }}>₦{totalCbt.toLocaleString()}</p>
-        </div>
-        <div className="rounded-xl border bg-white p-5 shadow-sm border-l-4 border-l-teal-500 transition-all hover:shadow-md" style={{ borderColor: BORDER }}>
-          <div className="flex items-center justify-between text-slate-400">
-            <span className="text-xs font-bold uppercase tracking-wider">PDF Questions</span>
-            <Book01Icon size={18} className="text-teal-500" />
-          </div>
-          <p className="mt-2 text-2xl font-bold tracking-tight tabular-nums" style={{ color: INK, fontVariantNumeric: "tabular-nums" }}>₦{totalPdf.toLocaleString()}</p>
-        </div>
-        <div className="rounded-xl border bg-white p-5 shadow-sm border-l-4 border-l-amber-500 transition-all hover:shadow-md" style={{ borderColor: BORDER }}>
-          <div className="flex items-center justify-between text-slate-400">
-            <span className="text-xs font-bold uppercase tracking-wider">Inspections</span>
-            <House01Icon size={18} className="text-amber-500" />
-          </div>
-          <p className="mt-2 text-2xl font-bold tracking-tight tabular-nums" style={{ color: INK, fontVariantNumeric: "tabular-nums" }}>₦{totalInspection.toLocaleString()}</p>
-        </div>
-        <div className="rounded-xl border bg-white p-5 shadow-sm border-l-4 border-l-pink-500 transition-all hover:shadow-md" style={{ borderColor: BORDER }}>
-          <div className="flex items-center justify-between text-slate-400">
-            <span className="text-xs font-bold uppercase tracking-wider">Event Tickets</span>
-            <Calendar03Icon size={18} className="text-pink-500" />
-          </div>
-          <p className="mt-2 text-2xl font-bold tracking-tight tabular-nums" style={{ color: INK, fontVariantNumeric: "tabular-nums" }}>₦{totalTickets.toLocaleString()}</p>
-        </div>
+        <span className="text-2xl font-bold tracking-tight tabular-nums" style={{ color: PRIMARY, fontVariantNumeric: 'tabular-nums' }}>
+          ₦{(selectedMetric === 'all'
+            ? overallTotal
+            : selectedMetric === 'jamb'
+            ? totalJamb
+            : selectedMetric === 'cbt'
+            ? totalCbt
+            : selectedMetric === 'pdf'
+            ? totalPdf
+            : selectedMetric === 'inspection'
+            ? totalInspection
+            : totalTickets
+          ).toLocaleString()}
+        </span>
       </div>
 
       {error && (
@@ -255,6 +261,7 @@ export default function FinancialLedgerSection() {
           <div className="flex flex-wrap gap-2">
             {[
               { id: 'all', label: 'All' },
+              { id: 'jamb', label: `JAMB (${ledger.filter((i) => i.type === 'jamb').length})` },
               { id: 'cbt', label: `CBT (${ledger.filter((i) => i.type === 'cbt').length})` },
               { id: 'pdf', label: `PDF (${ledger.filter((i) => i.type === 'pdf').length})` },
               { id: 'inspection', label: `Inspection (${ledger.filter((i) => i.type === 'inspection').length})` },

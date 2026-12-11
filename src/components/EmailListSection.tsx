@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { supabase } from '../lib/supabase'
-import { Download02Icon, RefreshIcon, InformationCircleIcon, UserCheck02Icon, Mail01Icon } from 'hugeicons-react'
+import { Download02Icon, RefreshIcon, UserCheck02Icon, Mail01Icon } from 'hugeicons-react'
 
 const PRIMARY = '#2F4EA2'
 const INK = '#111827'
@@ -115,11 +115,8 @@ export default function EmailListSection() {
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h2 className="text-xl font-bold tracking-tight" style={{ color: INK }}>
-            Email Subscriber Directory
+            Email List
           </h2>
-          <p className="text-sm" style={{ color: MUTED }}>
-            User profiles opted-in at registration and newsletter subscribers.
-          </p>
         </div>
         <div className="flex items-center gap-3">
           <button
@@ -139,17 +136,6 @@ export default function EmailListSection() {
             <Download02Icon size={18} />
             Export to CSV
           </button>
-        </div>
-      </div>
-
-      {/* SendByte Notice Banner */}
-      <div className="flex items-start gap-3 rounded-xl border border-sky-200 bg-sky-50 p-4 text-sm text-sky-900">
-        <InformationCircleIcon size={20} className="mt-0.5 shrink-0 text-sky-700" />
-        <div>
-          <p className="font-semibold">Email Broadcast Integration Notice</p>
-          <p className="mt-0.5 text-xs text-sky-800 leading-relaxed">
-            Emails are currently directory view and CSV export only. Automated newsletter and broadcast email sending will be handled via SendByte API integration in an upcoming sprint.
-          </p>
         </div>
       </div>
 

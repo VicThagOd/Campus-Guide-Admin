@@ -142,9 +142,6 @@ export default function FreshersHubSection() {
           <h2 className="text-xl font-bold tracking-tight" style={{ color: INK }}>
             Freshers Hub Stages
           </h2>
-          <p className="text-sm" style={{ color: MUTED }}>
-            Configure step-by-step guidance for newly admitted UNIPORT students.
-          </p>
         </div>
         <div className="flex items-center gap-3">
           <button

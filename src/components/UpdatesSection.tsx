@@ -152,11 +152,8 @@ export default function UpdatesSection() {
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h2 className="text-xl font-bold tracking-tight" style={{ color: INK }}>
-            Updates Management
+            Updates
           </h2>
-          <p className="text-sm" style={{ color: MUTED }}>
-            Manage news, announcements, and key updates shown on the student portal.
-          </p>
         </div>
         <div className="flex items-center gap-3">
           <button

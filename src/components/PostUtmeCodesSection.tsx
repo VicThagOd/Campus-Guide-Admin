@@ -7,8 +7,6 @@ import {
   RefreshIcon,
   Search01Icon,
   PlusSignIcon,
-  Book01Icon,
-  LaptopCheckIcon,
 } from 'hugeicons-react'
 
 const PRIMARY = '#2F4EA2'
@@ -20,7 +18,7 @@ const MONO_FONT = 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liber
 interface UnlockCode {
   id: string
   code: string
-  type: 'cbt' | 'pdf' | string
+  type: 'cbt' | 'pdf' | 'jamb' | string
   used: boolean
   used_by_email: string | null
   used_at: string | null
@@ -28,7 +26,7 @@ interface UnlockCode {
 }
 
 // Generate random safe code (avoids easily confused chars like 0, O, 1, I)
-function generateRandomCode(prefix: 'CGC' | 'CGP'): string {
+function generateRandomCode(prefix: 'CGC' | 'CGP' | 'CGJ'): string {
   const chars = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ'
   let part1 = ''
   let part2 = ''
@@ -46,20 +44,22 @@ export default function PostUtmeCodesSection() {
   const [actionSuccess, setActionSuccess] = useState<string | null>(null)
 
   // Filters
-  const [tab, setTab] = useState<'usable_all' | 'usable_cbt' | 'usable_pdf' | 'used'>('usable_all')
+  const [tab, setTab] = useState<'usable_all' | 'usable_jamb' | 'usable_cbt' | 'usable_pdf' | 'used'>('usable_all')
   const [search, setSearch] = useState('')
 
   // Single copy tracker
   const [copiedCode, setCopiedCode] = useState<string | null>(null)
 
   // Generator form
-  const [genType, setGenType] = useState<'cbt' | 'pdf'>('cbt')
+  const [genType, setGenType] = useState<'cbt' | 'pdf' | 'jamb'>('jamb')
   const [genCount, setGenCount] = useState<number>(10)
   const [generating, setGenerating] = useState(false)
   const [generatedBatch, setGeneratedBatch] = useState<string[]>([])
+  const [selectedMetric, setSelectedMetric] = useState<'jamb' | 'cbt' | 'pdf' | 'used'>('jamb')
 
   // Stats state from database
   const [stats, setStats] = useState({
+    usableJamb: 0,
     usableCbt: 0,
     usablePdf: 0,
     usedCount: 0,
@@ -74,21 +74,24 @@ export default function PostUtmeCodesSection() {
     setError(null)
     try {
       // 1. Fetch exact total metrics across all rows (bypasses 1000 limit)
-      const [cbtCountRes, pdfCountRes, usedCountRes] = await Promise.all([
+      const [jambCountRes, cbtCountRes, pdfCountRes, usedCountRes] = await Promise.all([
+        supabase.from('unlock_codes').select('*', { count: 'exact', head: true }).eq('used', false).eq('type', 'jamb'),
         supabase.from('unlock_codes').select('*', { count: 'exact', head: true }).eq('used', false).eq('type', 'cbt'),
         supabase.from('unlock_codes').select('*', { count: 'exact', head: true }).eq('used', false).eq('type', 'pdf'),
         supabase.from('unlock_codes').select('*', { count: 'exact', head: true }).eq('used', true),
       ])
 
+      const usableJamb = jambCountRes.count || 0
       const usableCbt = cbtCountRes.count || 0
       const usablePdf = pdfCountRes.count || 0
       const usedCount = usedCountRes.count || 0
 
       setStats({
+        usableJamb,
         usableCbt,
         usablePdf,
         usedCount,
-        total: usableCbt + usablePdf + usedCount,
+        total: usableJamb + usableCbt + usablePdf + usedCount,
       })
 
       // 2. Fetch targeted rows based on active tab and search query
@@ -96,6 +99,8 @@ export default function PostUtmeCodesSection() {
 
       if (tab === 'usable_all') {
         query = query.eq('used', false).order('code', { ascending: true })
+      } else if (tab === 'usable_jamb') {
+        query = query.eq('used', false).eq('type', 'jamb').order('code', { ascending: true })
       } else if (tab === 'usable_cbt') {
         query = query.eq('used', false).eq('type', 'cbt').order('code', { ascending: true })
       } else if (tab === 'usable_pdf') {
@@ -140,6 +145,7 @@ export default function PostUtmeCodesSection() {
   const copyBatch = async (count: number) => {
     try {
       let query = supabase.from('unlock_codes').select('code').eq('used', false)
+      if (tab === 'usable_jamb') query = query.eq('type', 'jamb')
       if (tab === 'usable_cbt') query = query.eq('type', 'cbt')
       if (tab === 'usable_pdf') query = query.eq('type', 'pdf')
       query = query.limit(count)
@@ -169,7 +175,7 @@ export default function PostUtmeCodesSection() {
     setActionSuccess(null)
 
     try {
-      const prefix = genType === 'cbt' ? 'CGC' : 'CGP'
+      const prefix = genType === 'cbt' ? 'CGC' : genType === 'jamb' ? 'CGJ' : 'CGP'
       const newCodes: { code: string; type: string; used: boolean }[] = []
       const codeStrings: string[] = []
 
@@ -237,14 +243,9 @@ export default function PostUtmeCodesSection() {
     <div className="space-y-6">
       {/* Section Header */}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h2 className="text-xl font-bold tracking-tight" style={{ color: INK }}>
-            Post-UTME & CBT Codes Manager
-          </h2>
-          <p className="text-sm" style={{ color: MUTED }}>
-            Copy usable voucher keys, generate fresh batches, and restore dormant codes.
-          </p>
-        </div>
+        <h2 className="text-xl font-bold tracking-tight" style={{ color: INK }}>
+          Access Codes Manager
+        </h2>
         <button
           onClick={fetchCodes}
           className="inline-flex items-center gap-2 rounded-lg border bg-white px-3.5 py-2 text-sm font-medium transition-colors hover:bg-slate-50"
@@ -270,68 +271,42 @@ export default function PostUtmeCodesSection() {
         </div>
       )}
 
-      {/* Top Metric Cards */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-        <div className="rounded-xl border bg-white p-5" style={{ borderColor: BORDER }}>
-          <div className="flex items-center justify-between">
-            <span className="text-sm font-medium" style={{ color: MUTED }}>
-              Usable CBT Codes
-            </span>
-            <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-blue-50 text-blue-700">
-              <LaptopCheckIcon size={20} />
-            </span>
-          </div>
-          <p className="mt-3 text-2xl font-bold tabular-nums" style={{ color: INK }}>
-            {stats.usableCbt}
-          </p>
-          <p className="mt-1 text-xs" style={{ color: MUTED }}>
-            Mock CBT practice keys (CGC-...)
-          </p>
+      {/* Single Metric Selector */}
+      <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border bg-white px-5 py-4" style={{ borderColor: BORDER }}>
+        <div className="flex items-center gap-3">
+          <label htmlFor="codes-metric-select" className="text-xs font-semibold uppercase tracking-wider" style={{ color: MUTED }}>
+            Metric
+          </label>
+          <select
+            id="codes-metric-select"
+            value={selectedMetric}
+            onChange={(e) => setSelectedMetric(e.target.value as 'jamb' | 'cbt' | 'pdf' | 'used')}
+            className="rounded-lg border bg-white px-3 py-1.5 text-sm font-semibold focus:outline-none"
+            style={{ borderColor: BORDER, color: INK }}
+          >
+            <option value="jamb">Usable JAMB Codes</option>
+            <option value="cbt">Usable CBT Codes</option>
+            <option value="pdf">Usable PDF Codes</option>
+            <option value="used">Used Codes</option>
+          </select>
         </div>
-
-        <div className="rounded-xl border bg-white p-5" style={{ borderColor: BORDER }}>
-          <div className="flex items-center justify-between">
-            <span className="text-sm font-medium" style={{ color: MUTED }}>
-              Usable PDF Codes
-            </span>
-            <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-amber-50 text-amber-700">
-              <Book01Icon size={20} />
-            </span>
-          </div>
-          <p className="mt-3 text-2xl font-bold tabular-nums" style={{ color: INK }}>
-            {stats.usablePdf}
-          </p>
-          <p className="mt-1 text-xs" style={{ color: MUTED }}>
-            Past questions pack keys (CGP-...)
-          </p>
-        </div>
-
-        <div className="rounded-xl border bg-white p-5" style={{ borderColor: BORDER }}>
-          <div className="flex items-center justify-between">
-            <span className="text-sm font-medium" style={{ color: MUTED }}>
-              Used / Dormant Codes
-            </span>
-            <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-gray-100 text-gray-600">
-              <Key01Icon size={20} />
-            </span>
-          </div>
-          <p className="mt-3 text-2xl font-bold tabular-nums" style={{ color: INK }}>
-            {stats.usedCount}
-          </p>
-          <p className="mt-1 text-xs" style={{ color: MUTED }}>
-            Can be revived back to usable
-          </p>
-        </div>
+        <span className="text-2xl font-bold tabular-nums" style={{ color: PRIMARY }}>
+          {(selectedMetric === 'jamb'
+            ? stats.usableJamb
+            : selectedMetric === 'cbt'
+            ? stats.usableCbt
+            : selectedMetric === 'pdf'
+            ? stats.usablePdf
+            : stats.usedCount
+          ).toLocaleString()}
+        </span>
       </div>
 
       {/* Generate Codes Box */}
       <div className="rounded-xl border bg-white p-6" style={{ borderColor: BORDER }}>
         <h3 className="text-base font-semibold" style={{ color: INK }}>
-          Generate New Voucher Codes
+          Generate Codes
         </h3>
-        <p className="mt-0.5 text-xs" style={{ color: MUTED }}>
-          Creates random, unguessable activation keys and stores them directly in the database.
-        </p>
 
         <div className="mt-4 flex flex-wrap items-center gap-3">
           <div className="flex items-center gap-2">
@@ -340,10 +315,11 @@ export default function PostUtmeCodesSection() {
             </label>
             <select
               value={genType}
-              onChange={(e) => setGenType(e.target.value as 'cbt' | 'pdf')}
+              onChange={(e) => setGenType(e.target.value as 'cbt' | 'pdf' | 'jamb')}
               className="rounded-lg border bg-white px-3 py-2 text-sm font-medium focus:outline-none"
               style={{ borderColor: BORDER, color: INK }}
             >
+              <option value="jamb">JAMB UTME 1-Month (CGJ-...)</option>
               <option value="cbt">CBT Live Practice (CGC-...)</option>
               <option value="pdf">Past Questions PDF (CGP-...)</option>
             </select>
@@ -428,7 +404,16 @@ export default function PostUtmeCodesSection() {
               }`}
               style={tab === 'usable_all' ? { backgroundColor: PRIMARY } : {}}
             >
-              All Usable ({stats.usableCbt + stats.usablePdf})
+              All Usable ({(stats.usableJamb + stats.usableCbt + stats.usablePdf).toLocaleString()})
+            </button>
+            <button
+              onClick={() => setTab('usable_jamb')}
+              className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
+                tab === 'usable_jamb' ? 'text-white' : 'text-gray-600 hover:bg-gray-100'
+              }`}
+              style={tab === 'usable_jamb' ? { backgroundColor: PRIMARY } : {}}
+            >
+              JAMB UTME ({stats.usableJamb.toLocaleString()})
             </button>
             <button
               onClick={() => setTab('usable_cbt')}
@@ -546,7 +531,11 @@ export default function PostUtmeCodesSection() {
 
                     {/* Type badge */}
                     <td className="py-3 px-4">
-                      {item.type === 'cbt' ? (
+                      {item.type === 'jamb' ? (
+                        <span className="inline-flex items-center rounded-full bg-[#EEF2FC] px-2 py-0.5 text-xs font-semibold text-[#2F4EA2]">
+                          JAMB UTME
+                        </span>
+                      ) : item.type === 'cbt' ? (
                         <span className="inline-flex items-center rounded-full bg-blue-100 px-2 py-0.5 text-xs font-semibold text-blue-800">
                           CBT Practice
                         </span>

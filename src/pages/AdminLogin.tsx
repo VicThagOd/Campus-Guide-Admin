@@ -6,27 +6,59 @@ const INK = '#111827'
 const MUTED = '#6B7280'
 const BORDER = '#BFC3C6'
 
+const ADMIN_KEY_SHA256 = 'e1870bf73e7ef20a6a3fd2472e95b75db2147845145ae225f7cb257e0587ac9d'
+const MAX_ATTEMPTS = 5
+const LOCKOUT_MS = 60_000
+
+async function sha256Hex(value: string): Promise<string> {
+  const encoded = new TextEncoder().encode(value)
+  const digest = await crypto.subtle.digest('SHA-256', encoded)
+  return Array.from(new Uint8Array(digest))
+    .map((b) => b.toString(16).padStart(2, '0'))
+    .join('')
+}
+
 export default function AdminLogin({ onLoginSuccess }: { onLoginSuccess?: () => void }) {
   const [masterKey, setMasterKey] = useState('')
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
+  const [failedAttempts, setFailedAttempts] = useState(0)
+  const [lockedUntil, setLockedUntil] = useState(0)
 
-  const handleLogin = (e: React.FormEvent) => {
+  const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault()
     setError('')
-    setLoading(true)
 
-    const expectedKey = 'Aluta Continua'
-    if (masterKey.trim().toLowerCase() === expectedKey.toLowerCase()) {
-      localStorage.setItem('cg_admin_auth', 'true')
-      setLoading(false)
-      if (onLoginSuccess) {
-        onLoginSuccess()
+    const now = Date.now()
+    if (lockedUntil > now) {
+      const secs = Math.ceil((lockedUntil - now) / 1000)
+      setError(`Too many failed attempts. Wait ${secs}s before trying again.`)
+      return
+    }
+
+    setLoading(true)
+    try {
+      const hash = await sha256Hex(masterKey.trim())
+      if (hash === ADMIN_KEY_SHA256) {
+        setFailedAttempts(0)
+        localStorage.setItem('cg_admin_auth', 'true')
+        if (onLoginSuccess) {
+          onLoginSuccess()
+        } else {
+          window.location.reload()
+        }
       } else {
-        window.location.reload()
+        const nextAttempts = failedAttempts + 1
+        setFailedAttempts(nextAttempts)
+        if (nextAttempts >= MAX_ATTEMPTS) {
+          setLockedUntil(Date.now() + LOCKOUT_MS)
+          setFailedAttempts(0)
+          setError('Too many failed attempts. Locked for 60 seconds.')
+        } else {
+          setError('Invalid Master Key. Please enter the correct admin access key.')
+        }
       }
-    } else {
-      setError('Invalid Master Key. Please enter the correct admin access key.')
+    } finally {
       setLoading(false)
     }
   }

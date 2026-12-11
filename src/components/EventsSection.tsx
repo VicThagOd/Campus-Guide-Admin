@@ -217,11 +217,8 @@ export default function EventsSection() {
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h2 className="text-xl font-bold tracking-tight" style={{ color: INK }}>
-            Events Management
+            Events
           </h2>
-          <p className="text-sm" style={{ color: MUTED }}>
-            Campus orientation events, fresher meetups, and ticketed activities.
-          </p>
         </div>
         <div className="flex items-center gap-3">
           <button
@@ -332,10 +329,10 @@ export default function EventsSection() {
         </div>
       )}
 
-      {/* Modal */}
+      {/* Full-Screen Editor */}
       {isModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
-          <div className="w-full max-w-lg rounded-2xl bg-white p-6 shadow-xl">
+        <div className="fixed inset-0 z-50 overflow-y-auto bg-white">
+          <div className="mx-auto max-w-4xl px-4 py-8">
             <div className="mb-6 flex items-center justify-between border-b pb-4" style={{ borderColor: BORDER }}>
               <h3 className="text-lg font-bold" style={{ color: INK }}>
                 {editingItem ? 'Edit Event' : 'Add Event'}
@@ -438,9 +435,6 @@ export default function EventsSection() {
                   ) : (
                     <input value={organizerCode} onChange={(e) => setOrganizerCode(e.target.value.toUpperCase())} placeholder="e.g. FRESHERS-2026" className="w-full rounded-lg border px-3.5 py-2.5 font-mono text-sm uppercase focus:outline-none focus:ring-2 focus:ring-blue-500" style={{ borderColor: BORDER, color: INK }} />
                   )}
-                  {isPaid && organizerCode && (
-                    <p className="mt-1 text-xs" style={{ color: MUTED }}>Share this code with the event organizer for their dashboard access.</p>
-                  )}
                 </div>
               </div>
 
@@ -510,26 +504,48 @@ export default function EventsSection() {
 
               {isPaid && (
                 <div className="space-y-3 rounded-xl border bg-slate-50 p-4" style={{ borderColor: BORDER }}>
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <p className="text-sm font-bold" style={{ color: INK }}>Ticket Tiers</p>
-                      <p className="text-xs" style={{ color: MUTED }}>Add Regular, VIP, table packages, or any custom tier with perks.</p>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="text-sm font-bold" style={{ color: INK }}>Ticket Tiers</p>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {[
+                        { name: 'Regular', price: '2000', quantity: '200', perks: '' },
+                        { name: 'VIP', price: '5000', quantity: '50', perks: 'Priority entry' },
+                        { name: 'VVIP', price: '10000', quantity: '20', perks: 'Front row + refreshments' },
+                        { name: 'Table', price: '50000', quantity: '10', perks: 'Reserved table for 5' },
+                      ].map((preset) => (
+                        <button
+                          key={preset.name}
+                          type="button"
+                          onClick={() => setTiers((current) => [...current, preset])}
+                          className="rounded-lg border bg-white px-2.5 py-1 text-xs font-semibold hover:border-[#2F4EA2]"
+                          style={{ borderColor: BORDER, color: PRIMARY }}
+                        >
+                          + {preset.name}
+                        </button>
+                      ))}
+                      <button
+                        type="button"
+                        onClick={() => setTiers((current) => [...current, { name: '', price: '', quantity: '', perks: '' }])}
+                        className="rounded-lg border bg-white px-2.5 py-1 text-xs font-semibold hover:border-[#2F4EA2]"
+                        style={{ borderColor: BORDER, color: INK }}
+                      >
+                        + Custom
+                      </button>
                     </div>
-                    <button type="button" onClick={() => setTiers((current) => [...current, { name: '', price: '', quantity: '', perks: '' }])} className="rounded-lg border bg-white px-3 py-1.5 text-xs font-semibold" style={{ borderColor: BORDER, color: PRIMARY }}>Add Tier</button>
                   </div>
                   {tiers.map((tier, index) => (
                     <div key={index} className="space-y-2 rounded-lg border bg-white p-3" style={{ borderColor: BORDER }}>
                       <div className="grid grid-cols-[1fr_0.8fr_0.8fr_auto] gap-2">
                         <input value={tier.name} onChange={(e) => setTiers((current) => current.map((row, i) => i === index ? { ...row, name: e.target.value } : row))} placeholder="Tier name" className="min-w-0 rounded-lg border bg-slate-50 px-3 py-2 text-sm" style={{ borderColor: BORDER }} />
-                        <input type="number" min="0" value={tier.price} onChange={(e) => setTiers((current) => current.map((row, i) => i === index ? { ...row, price: e.target.value } : row))} placeholder="Price" className="min-w-0 rounded-lg border bg-slate-50 px-3 py-2 text-sm" style={{ borderColor: BORDER }} />
-                        <input type="number" min="0" value={tier.quantity} onChange={(e) => setTiers((current) => current.map((row, i) => i === index ? { ...row, quantity: e.target.value } : row))} placeholder="Qty" className="min-w-0 rounded-lg border bg-slate-50 px-3 py-2 text-sm" style={{ borderColor: BORDER }} />
+                        <input type="number" min="0" value={tier.price} onChange={(e) => setTiers((current) => current.map((row, i) => i === index ? { ...row, price: e.target.value } : row))} placeholder="Price (₦)" className="min-w-0 rounded-lg border bg-slate-50 px-3 py-2 text-sm tabular-nums" style={{ borderColor: BORDER }} />
+                        <input type="number" min="0" value={tier.quantity} onChange={(e) => setTiers((current) => current.map((row, i) => i === index ? { ...row, quantity: e.target.value } : row))} placeholder="Qty" className="min-w-0 rounded-lg border bg-slate-50 px-3 py-2 text-sm tabular-nums" style={{ borderColor: BORDER }} />
                         <button type="button" onClick={() => setTiers((current) => current.filter((_, i) => i !== index))} className="rounded-lg px-2 text-red-600 hover:bg-red-50" aria-label="Remove tier"><Delete02Icon size={17} /></button>
                       </div>
                       <textarea
                         rows={2}
                         value={tier.perks}
                         onChange={(e) => setTiers((current) => current.map((row, i) => i === index ? { ...row, perks: e.target.value } : row))}
-                        placeholder="Perks (e.g. Front row seating, free drink, priority entry)"
+                        placeholder="Perks (optional)"
                         className="w-full rounded-lg border bg-slate-50 px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-blue-500"
                         style={{ borderColor: BORDER, color: INK }}
                       />

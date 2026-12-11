@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { supabase } from '../lib/supabase'
-import { RefreshIcon, CheckmarkCircle02Icon, Cancel01Icon } from 'hugeicons-react'
+import { RefreshIcon, CheckmarkCircle02Icon, Cancel01Icon, Delete02Icon } from 'hugeicons-react'
 
 const PRIMARY = '#2F4EA2'
 const INK = '#111827'
@@ -68,8 +68,27 @@ export default function AskQuestionsSection() {
     setQuestions((prev) => prev.map((q) => q.id === id ? { ...q, status: 'closed' } : q))
   }
 
-  const openCount = questions.filter((q) => q.status === 'open').length
-  const answeredCount = questions.filter((q) => q.status === 'answered').length
+  const handleDeleteOne = async (id: string) => {
+    const { error } = await supabase.from('ask_questions').delete().eq('id', id)
+    if (!error) {
+      setQuestions((prev) => prev.filter((q) => q.id !== id))
+    } else {
+      setError(error.message)
+    }
+  }
+
+  const handleDeleteAll = async () => {
+    if (questions.length === 0) return
+    if (!window.confirm(`Delete all ${questions.length} questions from the database?`)) return
+    setSubmitting(true)
+    const { error } = await supabase.from('ask_questions').delete().not('id', 'is', null)
+    if (error) {
+      setError(error.message)
+    } else {
+      setQuestions([])
+    }
+    setSubmitting(false)
+  }
 
   return (
     <div className="space-y-6">
@@ -78,18 +97,27 @@ export default function AskQuestionsSection() {
           <h2 className="text-xl font-bold tracking-tight" style={{ color: INK }}>
             Student Questions
           </h2>
-          <p className="text-sm" style={{ color: MUTED }}>
-            {openCount} open · {answeredCount} answered · {questions.length} total
-          </p>
         </div>
-        <button
-          onClick={fetchQuestions}
-          className="inline-flex items-center gap-2 rounded-lg border bg-white px-3.5 py-2 text-sm font-medium transition-colors hover:bg-slate-50"
-          style={{ borderColor: BORDER, color: INK }}
-        >
-          <RefreshIcon size={16} className={loading ? 'animate-spin' : ''} />
-          Refresh
-        </button>
+        <div className="flex items-center gap-2.5">
+          {questions.length > 0 && (
+            <button
+              onClick={handleDeleteAll}
+              disabled={submitting}
+              className="inline-flex items-center gap-2 rounded-lg border border-red-200 bg-red-50 px-3.5 py-2 text-sm font-medium text-red-700 transition-colors hover:bg-red-100 disabled:opacity-50"
+            >
+              <Delete02Icon size={16} />
+              Delete All
+            </button>
+          )}
+          <button
+            onClick={fetchQuestions}
+            className="inline-flex items-center gap-2 rounded-lg border bg-white px-3.5 py-2 text-sm font-medium transition-colors hover:bg-slate-50"
+            style={{ borderColor: BORDER, color: INK }}
+          >
+            <RefreshIcon size={16} className={loading ? 'animate-spin' : ''} />
+            Refresh
+          </button>
+        </div>
       </div>
 
       {error && (
@@ -139,24 +167,33 @@ export default function AskQuestionsSection() {
                     <span>{new Date(q.created_at).toLocaleDateString()}</span>
                   </div>
                 </div>
-                {q.status === 'open' && (
-                  <div className="flex items-center gap-1">
-                    <button
-                      onClick={() => { setAnsweringId(q.id); setAnswerText(''); }}
-                      className="rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors hover:bg-slate-50"
-                      style={{ color: PRIMARY }}
-                    >
-                      Answer
-                    </button>
-                    <button
-                      onClick={() => handleClose(q.id)}
-                      className="rounded-lg p-1.5 text-red-500 transition-colors hover:bg-red-50"
-                      title="Close"
-                    >
-                      <Cancel01Icon size={14} />
-                    </button>
-                  </div>
-                )}
+                <div className="flex items-center gap-1">
+                  {q.status === 'open' && (
+                    <>
+                      <button
+                        onClick={() => { setAnsweringId(q.id); setAnswerText(''); }}
+                        className="rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors hover:bg-slate-50"
+                        style={{ color: PRIMARY }}
+                      >
+                        Answer
+                      </button>
+                      <button
+                        onClick={() => handleClose(q.id)}
+                        className="rounded-lg p-1.5 text-gray-500 transition-colors hover:bg-slate-100"
+                        title="Close"
+                      >
+                        <Cancel01Icon size={14} />
+                      </button>
+                    </>
+                  )}
+                  <button
+                    onClick={() => handleDeleteOne(q.id)}
+                    className="rounded-lg p-1.5 text-red-500 transition-colors hover:bg-red-50"
+                    title="Delete"
+                  >
+                    <Delete02Icon size={14} />
+                  </button>
+                </div>
               </div>
 
               {q.answer && (

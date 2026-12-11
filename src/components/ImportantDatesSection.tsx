@@ -131,11 +131,8 @@ export default function ImportantDatesSection() {
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h2 className="text-xl font-bold tracking-tight" style={{ color: INK }}>
-            Important Dates Management
+            Important Dates
           </h2>
-          <p className="text-sm" style={{ color: MUTED }}>
-            Key schedule deadlines, screening dates, and academic events.
-          </p>
         </div>
         <div className="flex items-center gap-3">
           <button

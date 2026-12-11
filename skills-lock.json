@@ -1,0 +1,12 @@
+{
+  "skills": {
+    "typescript-anti-slop": {
+      "commit": "7222e90ce230d7de85e3e9177ab5250a7207553a",
+      "computedHash": "9e26b64eb882512402da7cf3379deaf7d5af1a6aa9727e0463bfb9afa73133a3",
+      "skillPath": "skills/typescript-anti-slop/SKILL.md",
+      "source": "a1s0sa/skills",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}

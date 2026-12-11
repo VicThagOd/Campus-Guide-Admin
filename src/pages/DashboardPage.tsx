@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import { supabase } from "../lib/supabase"
 import {
   ArrowLeft01Icon,
@@ -11,8 +11,8 @@ import {
   QuestionIcon,
   UserGroupIcon,
   Wallet01Icon,
-  Award01Icon,
   Key01Icon,
+  LaptopCheckIcon,
 } from "hugeicons-react"
 import UpdatesSection from "../components/UpdatesSection"
 import ImportantDatesSection from "../components/ImportantDatesSection"
@@ -22,9 +22,9 @@ import AskQuestionsSection from "../components/AskQuestionsSection"
 import EmailListSection from "../components/EmailListSection"
 import FreshersHubSection from "../components/FreshersHubSection"
 import FinancialLedgerSection from "../components/FinancialLedgerSection"
-import PageantSection from "../components/PageantSection"
 import PushNotificationsSection from "../components/PushNotificationsSection"
 import PostUtmeCodesSection from "../components/PostUtmeCodesSection"
+import UtmeReportsSection from "../components/UtmeReportsSection"
 
 const PRIMARY = "#2F4EA2"
 const INK = "#111827"
@@ -33,9 +33,9 @@ const BORDER = "#BFC3C6"
 const SECTION_BG = "#F7F8FA"
 
 type SectionId =
+  | "utme"
   | "codes"
   | "notifications"
-  | "pageantry"
   | "updates"
   | "dates"
   | "accommodations"
@@ -45,80 +45,66 @@ type SectionId =
   | "freshers"
   | "ledger"
 
-const sectionMeta: { id: SectionId; label: string; description: string; icon: React.ReactNode }[] = [
-  {
-    id: "notifications",
-    label: "Push Notifications",
-    description: "Broadcast instant alerts & messages to all student devices",
-    icon: <Notification03Icon size={40} color={PRIMARY} />,
-  },
-  {
-    id: "pageantry",
-    label: "Face of Campus Guide (F.O.C.G)",
-    description: "Contestant photos, voting records, approval & management",
-    icon: <Award01Icon size={40} color={PRIMARY} />,
-  },
-  {
-    id: "updates",
-    label: "Updates",
-    description: "News and announcements for students",
-    icon: <Notification03Icon size={40} color={PRIMARY} />,
-  },
-  {
-    id: "dates",
-    label: "Important Dates",
-    description: "JAMB, admission and registration deadlines",
-    icon: <Calendar03Icon size={40} color={PRIMARY} />,
-  },
-  {
-    id: "accommodations",
-    label: "Accommodations",
-    description: "Housing listings with photos and videos",
-    icon: <House01Icon size={40} color={PRIMARY} />,
-  },
-  {
-    id: "events",
-    label: "Events",
-    description: "Seminars, workshops and campus gatherings",
-    icon: <UserGroupIcon size={40} color={PRIMARY} />,
-  },
-  {
-    id: "questions",
-    label: "Ask Campus Guide",
-    description: "Student questions awaiting answers",
-    icon: <QuestionIcon size={40} color={PRIMARY} />,
-  },
-  {
-    id: "emails",
-    label: "Email List",
-    description: "Opted-in profiles and newsletter subscribers",
-    icon: <Mail01Icon size={40} color={PRIMARY} />,
-  },
-  {
-    id: "freshers",
-    label: "Freshers Hub",
-    description: "Step-by-step guidance for new intakes",
-    icon: <GraduationScrollIcon size={40} color={PRIMARY} />,
-  },
-  {
-    id: "codes",
-    label: "Post-UTME & CBT Codes",
-    description: "Voucher key generator, usable stock feed and code management",
-    icon: <Key01Icon size={40} color={PRIMARY} />,
-  },
-  {
-    id: "ledger",
-    label: "Financial Ledger",
-    description: "Aggregated CBT, PDF, inspection, and ticket cash flows",
-    icon: <Wallet01Icon size={40} color={PRIMARY} />,
-  },
+const sectionMeta: { id: SectionId; label: string; icon: React.ReactNode }[] = [
+  { id: "notifications", label: "Push Notifications", icon: <Notification03Icon size={26} color={PRIMARY} /> },
+  { id: "updates", label: "Updates", icon: <Notification03Icon size={26} color={PRIMARY} /> },
+  { id: "dates", label: "Important Dates", icon: <Calendar03Icon size={26} color={PRIMARY} /> },
+  { id: "accommodations", label: "Accommodations", icon: <House01Icon size={26} color={PRIMARY} /> },
+  { id: "events", label: "Events", icon: <UserGroupIcon size={26} color={PRIMARY} /> },
+  { id: "questions", label: "Ask Campus Guide", icon: <QuestionIcon size={26} color={PRIMARY} /> },
+  { id: "emails", label: "Email List", icon: <Mail01Icon size={26} color={PRIMARY} /> },
+  { id: "freshers", label: "Freshers Hub", icon: <GraduationScrollIcon size={26} color={PRIMARY} /> },
+  { id: "utme", label: "UTME Reports & Ops", icon: <LaptopCheckIcon size={26} color={PRIMARY} /> },
+  { id: "codes", label: "Access Codes", icon: <Key01Icon size={26} color={PRIMARY} /> },
+  { id: "ledger", label: "Financial Ledger", icon: <Wallet01Icon size={26} color={PRIMARY} /> },
 ]
+
+interface SiteStats {
+  totalUsers: number | null
+  active24h: number | null
+  active7d: number | null
+  activeJamb: number | null
+}
 
 export default function DashboardPage() {
   const [activeSection, setActiveSection] = useState<SectionId | null>(null)
+  const [stats, setStats] = useState<SiteStats>({
+    totalUsers: null,
+    active24h: null,
+    active7d: null,
+    activeJamb: null,
+  })
+
+  useEffect(() => {
+    let active = true
+    const loadStats = async () => {
+      const now = Date.now()
+      const iso24h = new Date(now - 24 * 60 * 60 * 1000).toISOString()
+      const iso7d = new Date(now - 7 * 24 * 60 * 60 * 1000).toISOString()
+
+      const [totalRes, d1Res, d7Res, utmeRes] = await Promise.all([
+        supabase.from("profiles").select("*", { count: "exact", head: true }),
+        supabase.from("profiles").select("*", { count: "exact", head: true }).gte("last_login_at", iso24h),
+        supabase.from("profiles").select("*", { count: "exact", head: true }).gte("last_login_at", iso7d),
+        supabase.rpc("get_utme_admin_metrics"),
+      ])
+
+      if (!active) return
+      setStats({
+        totalUsers: totalRes.count ?? null,
+        active24h: d1Res.count ?? null,
+        active7d: d7Res.count ?? null,
+        activeJamb: utmeRes.data?.currently_on_jamb ?? null,
+      })
+    }
+    void loadStats()
+    return () => {
+      active = false
+    }
+  }, [])
 
   const handleLogout = async () => {
-    localStorage.removeItem('cg_admin_auth')
+    localStorage.removeItem("cg_admin_auth")
     await (supabase.auth as any).signOut()
     window.location.reload()
   }
@@ -130,15 +116,15 @@ export default function DashboardPage() {
           <div className="mb-6 flex items-center justify-between">
             <button
               onClick={() => setActiveSection(null)}
-              className="flex items-center gap-1.5 rounded-lg border px-4 py-1.5 text-sm font-semibold transition-colors duration-150 hover:bg-white"
+              className="inline-flex items-center gap-1.5 rounded-lg border bg-white px-4 py-1.5 text-sm font-semibold transition-colors duration-150 hover:border-[#2F4EA2] hover:bg-[#F7F8FA] cursor-pointer"
               style={{ borderColor: BORDER, color: PRIMARY }}
             >
               <ArrowLeft01Icon size={14} />
-              Back to dashboard
+              Back to Dashboard
             </button>
             <button
               onClick={handleLogout}
-              className="flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm font-medium transition-opacity duration-150 hover:opacity-70"
+              className="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium transition-opacity duration-150 hover:opacity-70 cursor-pointer"
               style={{ color: MUTED }}
             >
               <Logout01Icon size={16} />
@@ -146,9 +132,9 @@ export default function DashboardPage() {
             </button>
           </div>
 
+          {activeSection === "utme" && <UtmeReportsSection />}
           {activeSection === "codes" && <PostUtmeCodesSection />}
           {activeSection === "notifications" && <PushNotificationsSection />}
-          {activeSection === "pageantry" && <PageantSection />}
           {activeSection === "updates" && <UpdatesSection />}
           {activeSection === "dates" && <ImportantDatesSection />}
           {activeSection === "accommodations" && <AccommodationsSection />}
@@ -162,41 +148,64 @@ export default function DashboardPage() {
     )
   }
 
+  const formatStat = (v: number | null) => (v === null ? "--" : v.toLocaleString())
+
   return (
     <div className="min-h-screen" style={{ backgroundColor: SECTION_BG }}>
-      <div className="mx-auto max-w-4xl px-4 py-8">
-        <header className="mb-12 flex items-center justify-between">
-          <p className="text-lg font-medium tracking-tight" style={{ color: INK }}>
-            Welcome back, <span className="font-semibold">Admin</span>
-          </p>
+      <div className="mx-auto max-w-5xl px-4 py-8">
+        <header className="mb-8 flex items-center justify-between">
+          <h1 className="text-xl font-bold tracking-tight" style={{ color: INK }}>
+            Campus Guide Admin
+          </h1>
           <button
             onClick={handleLogout}
-            className="flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm font-medium transition-opacity duration-150 hover:opacity-70"
-            style={{ color: MUTED }}
+            className="inline-flex items-center gap-1.5 rounded-lg border bg-white px-3.5 py-1.5 text-sm font-medium transition-colors duration-150 hover:border-[#2F4EA2] cursor-pointer"
+            style={{ borderColor: BORDER, color: MUTED }}
           >
             <Logout01Icon size={16} />
             Log Out
           </button>
         </header>
 
+        {/* Site Analytics */}
+        <section className="mb-8 grid grid-cols-2 gap-4 lg:grid-cols-4">
+          <div className="rounded-xl border bg-white p-5" style={{ borderColor: BORDER }}>
+            <p className="text-xs font-semibold" style={{ color: MUTED }}>Total Users</p>
+            <p className="mt-1.5 text-2xl font-bold tabular-nums" style={{ color: INK }}>
+              {formatStat(stats.totalUsers)}
+            </p>
+          </div>
+          <div className="rounded-xl border bg-white p-5" style={{ borderColor: BORDER }}>
+            <p className="text-xs font-semibold" style={{ color: MUTED }}>Active Today (24h)</p>
+            <p className="mt-1.5 text-2xl font-bold tabular-nums" style={{ color: PRIMARY }}>
+              {formatStat(stats.active24h)}
+            </p>
+          </div>
+          <div className="rounded-xl border bg-white p-5" style={{ borderColor: BORDER }}>
+            <p className="text-xs font-semibold" style={{ color: MUTED }}>Active This Week (7d)</p>
+            <p className="mt-1.5 text-2xl font-bold tabular-nums" style={{ color: INK }}>
+              {formatStat(stats.active7d)}
+            </p>
+          </div>
+          <div className="rounded-xl border bg-white p-5" style={{ borderColor: BORDER }}>
+            <p className="text-xs font-semibold" style={{ color: MUTED }}>Active JAMB Plans</p>
+            <p className="mt-1.5 text-2xl font-bold tabular-nums" style={{ color: "#15803D" }}>
+              {formatStat(stats.activeJamb)}
+            </p>
+          </div>
+        </section>
+
         <div className="grid grid-cols-2 gap-4 lg:grid-cols-3">
           {sectionMeta.map((section) => (
             <button
               key={section.id}
               onClick={() => setActiveSection(section.id)}
-              className="flex flex-col items-start gap-3 rounded-xl border bg-white p-6 text-left transition-colors duration-150 hover:border-[#2F4EA2]"
+              className="flex flex-col items-start gap-3 rounded-xl border bg-white p-6 text-left transition-colors duration-150 hover:border-[#2F4EA2] cursor-pointer"
               style={{ borderColor: BORDER }}
             >
-              <span className="flex h-16 w-16 items-center justify-center rounded-xl lg:h-20 lg:w-20" style={{ backgroundColor: "#EEF2FC" }}>
-                {section.icon}
-              </span>
-              <span>
-                <span className="block text-base font-semibold tracking-tight" style={{ color: INK }}>
-                  {section.label}
-                </span>
-                <span className="mt-1 block text-sm leading-relaxed" style={{ color: MUTED }}>
-                  {section.description}
-                </span>
+              {section.icon}
+              <span className="text-base font-semibold tracking-tight" style={{ color: INK }}>
+                {section.label}
               </span>
             </button>
           ))}

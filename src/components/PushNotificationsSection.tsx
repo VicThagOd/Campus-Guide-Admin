@@ -136,10 +136,7 @@ export default function PushNotificationsSection() {
     <div className="space-y-8 max-w-5xl mx-auto">
       {/* Header */}
       <div>
-        <h2 className="text-2xl font-bold text-gray-900">Push Notifications Hub</h2>
-        <p className="text-sm text-gray-500 mt-1">
-          Broadcast instant push notifications directly to students' phone lock screens and desktops.
-        </p>
+        <h2 className="text-xl font-bold text-gray-900">Push Notifications</h2>
       </div>
 
       {/* Grid: Form + Live Mobile Preview */}
