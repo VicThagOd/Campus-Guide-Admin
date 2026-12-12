@@ -6,7 +6,6 @@ import {
   CheckmarkCircle01Icon,
   RefreshIcon,
   Search01Icon,
-  PlusSignIcon,
 } from 'hugeicons-react'
 
 const PRIMARY = '#2F4EA2'
@@ -25,18 +24,6 @@ interface UnlockCode {
   expires_at: string | null
 }
 
-// Generate random safe code (avoids easily confused chars like 0, O, 1, I)
-function generateRandomCode(prefix: 'CGC' | 'CGP' | 'CGJ'): string {
-  const chars = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ'
-  let part1 = ''
-  let part2 = ''
-  for (let i = 0; i < 4; i++) {
-    part1 += chars.charAt(Math.floor(Math.random() * chars.length))
-    part2 += chars.charAt(Math.floor(Math.random() * chars.length))
-  }
-  return `${prefix}-${part1}-${part2}`
-}
-
 export default function PostUtmeCodesSection() {
   const [codes, setCodes] = useState<UnlockCode[]>([])
   const [loading, setLoading] = useState(true)
@@ -49,12 +36,6 @@ export default function PostUtmeCodesSection() {
 
   // Single copy tracker
   const [copiedCode, setCopiedCode] = useState<string | null>(null)
-
-  // Generator form
-  const [genType, setGenType] = useState<'cbt' | 'pdf' | 'jamb'>('jamb')
-  const [genCount, setGenCount] = useState<number>(10)
-  const [generating, setGenerating] = useState(false)
-  const [generatedBatch, setGeneratedBatch] = useState<string[]>([])
   const [selectedMetric, setSelectedMetric] = useState<'jamb' | 'cbt' | 'pdf' | 'used'>('jamb')
 
   // Stats state from database
@@ -163,45 +144,6 @@ export default function PostUtmeCodesSection() {
     }
   }
 
-  // Handle generating new codes
-  const handleGenerate = async () => {
-    if (genCount < 1 || genCount > 200) {
-      setError('Please choose a count between 1 and 200.')
-      return
-    }
-
-    setGenerating(true)
-    setError(null)
-    setActionSuccess(null)
-
-    try {
-      const prefix = genType === 'cbt' ? 'CGC' : genType === 'jamb' ? 'CGJ' : 'CGP'
-      const newCodes: { code: string; type: string; used: boolean }[] = []
-      const codeStrings: string[] = []
-
-      for (let i = 0; i < genCount; i++) {
-        const codeStr = generateRandomCode(prefix)
-        codeStrings.push(codeStr)
-        newCodes.push({
-          code: codeStr,
-          type: genType,
-          used: false,
-        })
-      }
-
-      const { error: insertErr } = await supabase.from('unlock_codes').insert(newCodes)
-      if (insertErr) throw insertErr
-
-      setGeneratedBatch(codeStrings)
-      setActionSuccess(`Successfully generated ${genCount} new ${genType.toUpperCase()} codes!`)
-      await fetchCodes()
-    } catch (err: any) {
-      setError(err?.message || 'Failed to generate codes')
-    } finally {
-      setGenerating(false)
-    }
-  }
-
   // Revive / reset dormant code to usable
   const handleMakeUsable = async (codeItem: UnlockCode) => {
     setRevivingId(codeItem.id)
@@ -300,95 +242,6 @@ export default function PostUtmeCodesSection() {
             : stats.usedCount
           ).toLocaleString()}
         </span>
-      </div>
-
-      {/* Generate Codes Box */}
-      <div className="rounded-xl border bg-white p-6" style={{ borderColor: BORDER }}>
-        <h3 className="text-base font-semibold" style={{ color: INK }}>
-          Generate Codes
-        </h3>
-
-        <div className="mt-4 flex flex-wrap items-center gap-3">
-          <div className="flex items-center gap-2">
-            <label className="text-xs font-semibold" style={{ color: MUTED }}>
-              Type:
-            </label>
-            <select
-              value={genType}
-              onChange={(e) => setGenType(e.target.value as 'cbt' | 'pdf' | 'jamb')}
-              className="rounded-lg border bg-white px-3 py-2 text-sm font-medium focus:outline-none"
-              style={{ borderColor: BORDER, color: INK }}
-            >
-              <option value="jamb">JAMB UTME 1-Month (CGJ-...)</option>
-              <option value="cbt">CBT Live Practice (CGC-...)</option>
-              <option value="pdf">Past Questions PDF (CGP-...)</option>
-            </select>
-          </div>
-
-          <div className="flex items-center gap-2">
-            <label className="text-xs font-semibold" style={{ color: MUTED }}>
-              Quantity:
-            </label>
-            <select
-              value={genCount}
-              onChange={(e) => setGenCount(Number(e.target.value))}
-              className="rounded-lg border bg-white px-3 py-2 text-sm font-medium focus:outline-none"
-              style={{ borderColor: BORDER, color: INK }}
-            >
-              <option value={5}>5 codes</option>
-              <option value={10}>10 codes</option>
-              <option value={20}>20 codes</option>
-              <option value={50}>50 codes</option>
-              <option value={100}>100 codes</option>
-            </select>
-          </div>
-
-          <button
-            onClick={handleGenerate}
-            disabled={generating}
-            className="inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold text-white transition-opacity hover:opacity-90 disabled:opacity-50"
-            style={{ backgroundColor: PRIMARY }}
-          >
-            <PlusSignIcon size={16} />
-            {generating ? 'Generating...' : `Generate ${genCount} ${genType.toUpperCase()} Codes`}
-          </button>
-        </div>
-
-        {/* Display Recently Generated Batch with Quick Copy */}
-        {generatedBatch.length > 0 && (
-          <div className="mt-4 rounded-lg border border-blue-200 bg-blue-50/50 p-4">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-bold uppercase tracking-wider text-blue-900">
-                Latest Generated Batch ({generatedBatch.length} codes)
-              </span>
-              <button
-                onClick={() =>
-                  copyToClipboard(
-                    generatedBatch.join('\n'),
-                    `Copied all ${generatedBatch.length} generated codes`
-                  )
-                }
-                className="inline-flex items-center gap-1.5 rounded border border-blue-300 bg-white px-2.5 py-1 text-xs font-semibold text-blue-800 transition-colors hover:bg-blue-50"
-              >
-                <Copy01Icon size={14} />
-                Copy Batch
-              </button>
-            </div>
-            <div className="mt-2.5 flex flex-wrap gap-2 max-h-32 overflow-y-auto">
-              {generatedBatch.map((codeStr) => (
-                <button
-                  key={codeStr}
-                  onClick={() => copyToClipboard(codeStr)}
-                  className="rounded border border-blue-200 bg-white px-2 py-1 text-xs font-semibold transition-colors hover:border-blue-400"
-                  style={{ fontFamily: MONO_FONT, color: INK }}
-                  title="Click to copy single code"
-                >
-                  {codeStr}
-                </button>
-              ))}
-            </div>
-          </div>
-        )}
       </div>
 
       {/* Main Codes Table & Filters */}
