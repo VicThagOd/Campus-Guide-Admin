@@ -26,6 +26,12 @@ export default function FinancialLedgerSection() {
   const [filterType, setFilterType] = useState<string>('all')
   const [timeWindow, setTimeWindow] = useState<'all' | 'month' | 'week'>('all')
   const [selectedMetric, setSelectedMetric] = useState<'all' | 'jamb' | 'cbt' | 'pdf' | 'inspection' | 'ticket'>('all')
+  const [adminLinks, setAdminLinks] = useState<Array<{ slug: string; admin_name: string }>>([])
+  const [adminSales, setAdminSales] = useState<Array<{ admin_slug: string; sales_count: number; total_amount: number }>>([])
+  const [newSlug, setNewSlug] = useState('')
+  const [newAdminName, setNewAdminName] = useState('')
+  const [addingLink, setAddingLink] = useState(false)
+  const [copiedSlug, setCopiedSlug] = useState<string | null>(null)
 
   const fetchLedgerData = async () => {
     setLoading(true)
@@ -43,8 +49,15 @@ export default function FinancialLedgerSection() {
       // 2. Fetch Processed Webhooks
       const { data: webhooks, error: webhooksErr } = await supabase
         .from('processed_webhooks')
-        .select('id, trans_ref, product_type, user_id, created_at')
+        .select('id, trans_ref, product_type, user_id, created_at, attributed_admin, amount_paid')
         .order('created_at', { ascending: false })
+
+      const [{ data: linksData }, { data: salesData }] = await Promise.all([
+        supabase.from('admin_links').select('slug, admin_name').order('created_at', { ascending: true }),
+        supabase.from('admin_sales').select('admin_slug, sales_count, total_amount'),
+      ])
+      setAdminLinks(linksData || [])
+      setAdminSales((salesData as Array<{ admin_slug: string; sales_count: number; total_amount: number }>) || [])
 
       if (webhooksErr) console.error('Webhooks fetch error:', webhooksErr)
 
@@ -173,6 +186,25 @@ export default function FinancialLedgerSection() {
     return matchesSearch && matchesType
   })
 
+  const handleAddAdminLink = async (e: React.FormEvent) => {
+    e.preventDefault()
+    const slug = newSlug.trim().toLowerCase().replace(/[^a-z0-9_-]/g, '')
+    const name = newAdminName.trim()
+    if (!slug || !name || addingLink) return
+    setAddingLink(true)
+    try {
+      const { error: insErr } = await supabase.from('admin_links').insert({ slug, admin_name: name })
+      if (insErr) throw insErr
+      setNewSlug('')
+      setNewAdminName('')
+      await fetchLedgerData()
+    } catch (err: any) {
+      setError(err?.message || 'Failed to add admin link')
+    } finally {
+      setAddingLink(false)
+    }
+  }
+
   const formatDateStr = (dateStr: string) => {
     const d = new Date(dateStr)
     return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }) + ' ' + d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })
@@ -238,6 +270,85 @@ export default function FinancialLedgerSection() {
           Error: {error}
         </div>
       )}
+
+      {/* Admin Attribution Links & Per-Admin Sales */}
+      <div className="rounded-xl border bg-white p-5 space-y-4" style={{ borderColor: BORDER }}>
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <h3 className="text-base font-bold" style={{ color: INK }}>
+            Admin Attribution Links
+          </h3>
+          <form onSubmit={handleAddAdminLink} className="flex flex-wrap items-center gap-2">
+            <input
+              type="text"
+              value={newAdminName}
+              onChange={(e) => setNewAdminName(e.target.value)}
+              placeholder="Admin name"
+              className="rounded-lg border px-3 py-1.5 text-xs font-medium"
+              style={{ borderColor: BORDER, color: INK }}
+              required
+            />
+            <input
+              type="text"
+              value={newSlug}
+              onChange={(e) => setNewSlug(e.target.value)}
+              placeholder="slug (e.g. victor)"
+              className="rounded-lg border px-3 py-1.5 text-xs font-medium"
+              style={{ borderColor: BORDER, color: INK }}
+              required
+            />
+            <button
+              type="submit"
+              disabled={addingLink}
+              className="rounded-lg px-3.5 py-1.5 text-xs font-bold text-white cursor-pointer disabled:opacity-60"
+              style={{ backgroundColor: PRIMARY }}
+            >
+              {addingLink ? 'Adding...' : 'Add Link'}
+            </button>
+          </form>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+          {adminLinks.map((lnk) => {
+            const stat = adminSales.find((s) => s.admin_slug === lnk.slug)
+            const linkUrl = `https://campusguide.ng/?a=${lnk.slug}`
+            return (
+              <div key={lnk.slug} className="rounded-lg border p-3.5 space-y-2" style={{ borderColor: BORDER }}>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-sm font-bold" style={{ color: INK }}>{lnk.admin_name}</span>
+                  <span className="text-xs font-bold tabular-nums" style={{ color: PRIMARY }}>
+                    ₦{Number(stat?.total_amount || 0).toLocaleString()} ({Number(stat?.sales_count || 0)} sales)
+                  </span>
+                </div>
+                <div className="flex items-center justify-between gap-2">
+                  <code className="text-xs truncate" style={{ color: MUTED }}>{linkUrl}</code>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      navigator.clipboard?.writeText(linkUrl)
+                      setCopiedSlug(lnk.slug)
+                      setTimeout(() => setCopiedSlug(null), 1500)
+                    }}
+                    className="rounded border px-2 py-1 text-xs font-semibold shrink-0 cursor-pointer"
+                    style={{ borderColor: BORDER, color: INK }}
+                  >
+                    {copiedSlug === lnk.slug ? 'Copied' : 'Copy'}
+                  </button>
+                </div>
+              </div>
+            )
+          })}
+          {adminSales
+            .filter((s) => s.admin_slug === 'unattributed')
+            .map((s) => (
+              <div key="unattributed" className="rounded-lg border p-3.5 space-y-1" style={{ borderColor: BORDER }}>
+                <span className="text-sm font-bold" style={{ color: INK }}>Unattributed</span>
+                <p className="text-xs font-semibold tabular-nums" style={{ color: MUTED }}>
+                  ₦{Number(s.total_amount || 0).toLocaleString()} ({Number(s.sales_count || 0)} sales)
+                </p>
+              </div>
+            ))}
+        </div>
+      </div>
 
       {/* Filters and List */}
       <div className="rounded-xl border bg-white shadow-sm overflow-hidden" style={{ borderColor: BORDER }}>
