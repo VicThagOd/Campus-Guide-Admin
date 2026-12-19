@@ -252,6 +252,7 @@ export default function UtmeReportsSection() {
       const sent = Number(data?.sent ?? 0)
       const failed = Number(data?.failed ?? 0)
       const total = Number(data?.total ?? 0)
+      const excluded = Number(data?.excluded ?? 0)
       const details = Array.isArray(data?.errors) ? (data.errors as string[]) : undefined
 
       if (total === 0) {
@@ -259,11 +260,12 @@ export default function UtmeReportsSection() {
         return
       }
 
+      const excludedNote = excluded > 0 ? ` · ${excluded.toLocaleString()} temp/unverified skipped` : ''
       setEmailFeedback({
         type: failed > 0 && sent === 0 ? 'error' : 'success',
         text: isTest
           ? `Test email ${sent > 0 ? 'sent' : 'failed'} (${sent}/${total}).`
-          : `Sent ${sent.toLocaleString()} of ${total.toLocaleString()} emails${failed > 0 ? ` (${failed} failed)` : ''}.`,
+          : `Sent ${sent.toLocaleString()} of ${total.toLocaleString()} emails${failed > 0 ? ` (${failed} failed)` : ''}${excludedNote}.`,
         details: details && details.length > 0 ? details : undefined,
       })
 
