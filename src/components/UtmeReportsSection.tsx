@@ -149,9 +149,12 @@ export default function UtmeReportsSection() {
     }
   }
 
+  const [countsLoaded, setCountsLoaded] = useState(false)
+
   const fetchAudienceCounts = async () => {
     try {
-      const [allUsersRes, optInRes, newsletterRes] = await Promise.all([
+      const nowIso = new Date().toISOString()
+      const [allUsersRes, optInRes, newsletterRes, activeJambRes] = await Promise.all([
         supabase.from('profiles').select('id', { count: 'exact', head: true }).not('email', 'is', null),
         supabase
           .from('profiles')
@@ -159,6 +162,11 @@ export default function UtmeReportsSection() {
           .eq('email_opt_in', true)
           .not('email', 'is', null),
         supabase.from('newsletter_subscribers').select('id', { count: 'exact', head: true }),
+        supabase
+          .from('user_access')
+          .select('user_id', { count: 'exact', head: true })
+          .eq('cbt_access', true)
+          .or(`cbt_expires_at.is.null,cbt_expires_at.gt.${nowIso}`),
       ])
       const allUsers = allUsersRes.count ?? null
       const newsletter = newsletterRes.count ?? 0
@@ -166,10 +174,12 @@ export default function UtmeReportsSection() {
         all_users: allUsers,
         all_contacts: allUsers !== null ? allUsers + newsletter : null,
         opt_in: optInRes.count ?? null,
-        active_jamb: metrics?.currently_on_jamb ?? null,
+        active_jamb: activeJambRes.count ?? metrics?.currently_on_jamb ?? null,
       })
     } catch {
       // Non-blocking count preview
+    } finally {
+      setCountsLoaded(true)
     }
   }
 
@@ -206,7 +216,16 @@ export default function UtmeReportsSection() {
 
     setSendingEmail(true)
     try {
+      const { data: sessionData } = await supabase.auth.getSession()
+      const serviceRoleKey = import.meta.env.VITE_SUPABASE_SERVICE_ROLE_KEY as string | undefined
+      const bearerToken = sessionData?.session?.access_token || serviceRoleKey || ''
+      const headers: Record<string, string> = {}
+      if (bearerToken) {
+        headers.Authorization = `Bearer ${bearerToken}`
+      }
+
       const { data, error: fnErr } = await supabase.functions.invoke('send-bulk-email', {
+        headers,
         body: {
           subject,
           message,
@@ -769,7 +788,9 @@ export default function UtmeReportsSection() {
             <span className="rounded-md bg-[#EEF2FC] px-2.5 py-1 text-xs font-semibold tabular-nums" style={{ color: PRIMARY }}>
               {audienceCounts[emailAudience] !== null
                 ? `${audienceCounts[emailAudience]!.toLocaleString()} recipients`
-                : 'Loading count...'}
+                : countsLoaded
+                  ? 'Count unavailable'
+                  : 'Loading count...'}
             </span>
           </div>
 
