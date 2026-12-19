@@ -9,6 +9,7 @@ import {
   Search01Icon,
   Book01Icon,
   InformationCircleIcon,
+  Mail01Icon,
 } from 'hugeicons-react'
 
 const PRIMARY = '#2F4EA2'
@@ -50,7 +51,8 @@ interface UtmeAdminMetrics {
   jamb_codes_used: number
 }
 
-type ActiveTab = 'questions' | 'abuse'
+type ActiveTab = 'questions' | 'abuse' | 'bulk_email'
+type EmailAudience = 'all_users' | 'all_contacts' | 'opt_in' | 'active_jamb'
 
 function statusBadgeClass(status: string): string {
   switch (status) {
@@ -83,6 +85,22 @@ export default function UtmeReportsSection() {
   const [questionSubjectFilter, setQuestionSubjectFilter] = useState<string>('all')
   const [abuseStatusFilter, setAbuseStatusFilter] = useState<string>('all')
   const [searchQuery, setSearchQuery] = useState('')
+  const [emailAudience, setEmailAudience] = useState<EmailAudience>('all_users')
+  const [emailSubject, setEmailSubject] = useState('')
+  const [emailMessage, setEmailMessage] = useState('')
+  const [testEmail, setTestEmail] = useState('')
+  const [sendingEmail, setSendingEmail] = useState(false)
+  const [emailFeedback, setEmailFeedback] = useState<{
+    type: 'success' | 'error'
+    text: string
+    details?: string[]
+  } | null>(null)
+  const [audienceCounts, setAudienceCounts] = useState<Record<EmailAudience, number | null>>({
+    all_users: null,
+    all_contacts: null,
+    opt_in: null,
+    active_jamb: null,
+  })
   const [selectedMetric, setSelectedMetric] = useState<
     | 'currently_on_jamb'
     | 'subscribed_this_month'
@@ -131,9 +149,118 @@ export default function UtmeReportsSection() {
     }
   }
 
+  const fetchAudienceCounts = async () => {
+    try {
+      const [allUsersRes, optInRes, newsletterRes] = await Promise.all([
+        supabase.from('profiles').select('id', { count: 'exact', head: true }).not('email', 'is', null),
+        supabase
+          .from('profiles')
+          .select('id', { count: 'exact', head: true })
+          .eq('email_opt_in', true)
+          .not('email', 'is', null),
+        supabase.from('newsletter_subscribers').select('id', { count: 'exact', head: true }),
+      ])
+      const allUsers = allUsersRes.count ?? null
+      const newsletter = newsletterRes.count ?? 0
+      setAudienceCounts({
+        all_users: allUsers,
+        all_contacts: allUsers !== null ? allUsers + newsletter : null,
+        opt_in: optInRes.count ?? null,
+        active_jamb: metrics?.currently_on_jamb ?? null,
+      })
+    } catch {
+      // Non-blocking count preview
+    }
+  }
+
   useEffect(() => {
     void fetchAll()
   }, [])
+
+  useEffect(() => {
+    if (activeTab === 'bulk_email') {
+      void fetchAudienceCounts()
+    }
+  }, [activeTab, metrics])
+
+  const handleSendBulkEmail = async (isTest: boolean) => {
+    setEmailFeedback(null)
+    const subject = emailSubject.trim()
+    const message = emailMessage.trim()
+    if (!subject || !message) {
+      setEmailFeedback({ type: 'error', text: 'Enter both a subject and a message.' })
+      return
+    }
+    if (isTest && !testEmail.trim()) {
+      setEmailFeedback({ type: 'error', text: 'Enter a test email address first.' })
+      return
+    }
+
+    if (!isTest) {
+      const countLabel =
+        audienceCounts[emailAudience] !== null ? ` (~${audienceCounts[emailAudience]!.toLocaleString()} recipients)` : ''
+      if (!window.confirm(`Send this email to the selected audience${countLabel}?`)) {
+        return
+      }
+    }
+
+    setSendingEmail(true)
+    try {
+      const { data, error: fnErr } = await supabase.functions.invoke('send-bulk-email', {
+        body: {
+          subject,
+          message,
+          audience: isTest ? 'test' : emailAudience,
+          testEmail: isTest ? testEmail.trim() : undefined,
+        },
+      })
+
+      if (fnErr) {
+        let serverMsg = fnErr.message || 'Failed to invoke email service.'
+        const ctx = (fnErr as { context?: Response }).context
+        if (ctx && typeof ctx.json === 'function') {
+          try {
+            const parsed = await ctx.json()
+            if (parsed?.error) serverMsg = String(parsed.error)
+          } catch {
+            // Keep default message
+          }
+        }
+        setEmailFeedback({ type: 'error', text: serverMsg })
+        return
+      }
+
+      const sent = Number(data?.sent ?? 0)
+      const failed = Number(data?.failed ?? 0)
+      const total = Number(data?.total ?? 0)
+      const details = Array.isArray(data?.errors) ? (data.errors as string[]) : undefined
+
+      if (total === 0) {
+        setEmailFeedback({ type: 'error', text: 'No valid recipient emails found for this audience.' })
+        return
+      }
+
+      setEmailFeedback({
+        type: failed > 0 && sent === 0 ? 'error' : 'success',
+        text: isTest
+          ? `Test email ${sent > 0 ? 'sent' : 'failed'} (${sent}/${total}).`
+          : `Sent ${sent.toLocaleString()} of ${total.toLocaleString()} emails${failed > 0 ? ` (${failed} failed)` : ''}.`,
+        details: details && details.length > 0 ? details : undefined,
+      })
+
+      if (!isTest && sent > 0 && failed === 0) {
+        setEmailSubject('')
+        setEmailMessage('')
+      }
+    } catch (err: unknown) {
+      setEmailFeedback({
+        type: 'error',
+        text: err instanceof Error ? err.message : 'Unexpected error while sending emails.',
+      })
+    } finally {
+      setSendingEmail(false)
+    }
+  }
 
   const subjectOptions = useMemo(() => {
     const set = new Set<string>()
@@ -341,26 +468,39 @@ export default function UtmeReportsSection() {
             <InformationCircleIcon size={15} />
             Tammy AI Abuse ({abuseReports.length})
           </button>
+          <button
+            onClick={() => setActiveTab('bulk_email')}
+            className="inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs sm:text-sm font-semibold transition-colors cursor-pointer"
+            style={{
+              backgroundColor: activeTab === 'bulk_email' ? PRIMARY : '#F3F4F6',
+              color: activeTab === 'bulk_email' ? '#FFFFFF' : INK,
+            }}
+          >
+            <Mail01Icon size={15} />
+            Bulk Email
+          </button>
         </div>
 
-        <div className="relative flex-1 sm:max-w-xs">
-          <Search01Icon
-            size={15}
-            className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"
-          />
-          <input
-            type="text"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder={
-              activeTab === 'questions'
-                ? 'Search question ID, subject, issue...'
-                : 'Search email, student, message...'
-            }
-            className="w-full rounded-lg border py-1.5 pl-9 pr-3 text-xs sm:text-sm focus:outline-none focus:border-[#2F4EA2]"
-            style={{ borderColor: BORDER, color: INK }}
-          />
-        </div>
+        {activeTab !== 'bulk_email' && (
+          <div className="relative flex-1 sm:max-w-xs">
+            <Search01Icon
+              size={15}
+              className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"
+            />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder={
+                activeTab === 'questions'
+                  ? 'Search question ID, subject, issue...'
+                  : 'Search email, student, message...'
+              }
+              className="w-full rounded-lg border py-1.5 pl-9 pr-3 text-xs sm:text-sm focus:outline-none focus:border-[#2F4EA2]"
+              style={{ borderColor: BORDER, color: INK }}
+            />
+          </div>
+        )}
       </div>
 
       {/* Tab 1: Question Reports */}
@@ -617,6 +757,131 @@ export default function UtmeReportsSection() {
               ))}
             </div>
           )}
+        </div>
+      )}
+      {/* Tab 3: Bulk Email */}
+      {activeTab === 'bulk_email' && (
+        <div className="rounded-xl border bg-white p-5 space-y-5" style={{ borderColor: BORDER }}>
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-gray-100 pb-4">
+            <h3 className="text-base font-bold tracking-tight" style={{ color: INK }}>
+              Send Bulk Email
+            </h3>
+            <span className="rounded-md bg-[#EEF2FC] px-2.5 py-1 text-xs font-semibold tabular-nums" style={{ color: PRIMARY }}>
+              {audienceCounts[emailAudience] !== null
+                ? `${audienceCounts[emailAudience]!.toLocaleString()} recipients`
+                : 'Loading count...'}
+            </span>
+          </div>
+
+          {emailFeedback && (
+            <div
+              className={`rounded-lg border px-4 py-3 text-xs sm:text-sm ${
+                emailFeedback.type === 'success'
+                  ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
+                  : 'border-red-200 bg-red-50 text-red-700'
+              }`}
+            >
+              <p className="font-semibold">{emailFeedback.text}</p>
+              {emailFeedback.details && (
+                <ul className="mt-1.5 list-disc pl-4 text-xs opacity-90">
+                  {emailFeedback.details.map((d, idx) => (
+                    <li key={idx}>{d}</li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          )}
+
+          <div className="space-y-4">
+            <div>
+              <label htmlFor="bulk-email-audience" className="mb-1.5 block text-xs font-semibold uppercase tracking-wider" style={{ color: MUTED }}>
+                Recipients
+              </label>
+              <select
+                id="bulk-email-audience"
+                value={emailAudience}
+                onChange={(e) => setEmailAudience(e.target.value as EmailAudience)}
+                className="w-full rounded-lg border bg-white px-3 py-2 text-sm font-medium focus:outline-none focus:border-[#2F4EA2]"
+                style={{ borderColor: BORDER, color: INK }}
+              >
+                <option value="all_users">
+                  All Registered Users {audienceCounts.all_users !== null ? `(${audienceCounts.all_users.toLocaleString()})` : ''}
+                </option>
+                <option value="all_contacts">
+                  All Users + Newsletter Subscribers {audienceCounts.all_contacts !== null ? `(${audienceCounts.all_contacts.toLocaleString()})` : ''}
+                </option>
+                <option value="opt_in">
+                  Opted-In Users Only {audienceCounts.opt_in !== null ? `(${audienceCounts.opt_in.toLocaleString()})` : ''}
+                </option>
+                <option value="active_jamb">
+                  Active JAMB Subscribers {audienceCounts.active_jamb !== null ? `(${audienceCounts.active_jamb.toLocaleString()})` : ''}
+                </option>
+              </select>
+            </div>
+
+            <div>
+              <label htmlFor="bulk-email-subject" className="mb-1.5 block text-xs font-semibold uppercase tracking-wider" style={{ color: MUTED }}>
+                Subject
+              </label>
+              <input
+                id="bulk-email-subject"
+                type="text"
+                value={emailSubject}
+                onChange={(e) => setEmailSubject(e.target.value)}
+                placeholder="e.g. JAMB 2026 Mock Update"
+                className="w-full rounded-lg border bg-white px-3 py-2 text-sm focus:outline-none focus:border-[#2F4EA2]"
+                style={{ borderColor: BORDER, color: INK }}
+              />
+            </div>
+
+            <div>
+              <label htmlFor="bulk-email-message" className="mb-1.5 block text-xs font-semibold uppercase tracking-wider" style={{ color: MUTED }}>
+                Message
+              </label>
+              <textarea
+                id="bulk-email-message"
+                rows={7}
+                value={emailMessage}
+                onChange={(e) => setEmailMessage(e.target.value)}
+                placeholder="Write your message to students..."
+                className="w-full rounded-lg border bg-white px-3 py-2 text-sm leading-relaxed focus:outline-none focus:border-[#2F4EA2]"
+                style={{ borderColor: BORDER, color: INK }}
+              />
+            </div>
+
+            <div className="flex flex-col gap-3 border-t border-gray-100 pt-4 sm:flex-row sm:items-center sm:justify-between">
+              <div className="flex items-center gap-2">
+                <input
+                  type="email"
+                  value={testEmail}
+                  onChange={(e) => setTestEmail(e.target.value)}
+                  placeholder="Test email address"
+                  className="w-52 rounded-lg border bg-white px-3 py-1.5 text-xs focus:outline-none focus:border-[#2F4EA2]"
+                  style={{ borderColor: BORDER, color: INK }}
+                />
+                <button
+                  type="button"
+                  disabled={sendingEmail}
+                  onClick={() => void handleSendBulkEmail(true)}
+                  className="rounded-lg border bg-white px-3 py-1.5 text-xs font-semibold transition-colors hover:bg-slate-50 cursor-pointer disabled:opacity-50"
+                  style={{ borderColor: BORDER, color: INK }}
+                >
+                  Send Test
+                </button>
+              </div>
+
+              <button
+                type="button"
+                disabled={sendingEmail}
+                onClick={() => void handleSendBulkEmail(false)}
+                className="inline-flex items-center justify-center gap-2 rounded-lg px-5 py-2 text-sm font-semibold text-white transition-opacity hover:opacity-90 cursor-pointer disabled:opacity-50"
+                style={{ backgroundColor: PRIMARY }}
+              >
+                <Mail01Icon size={16} />
+                {sendingEmail ? 'Sending...' : 'Send Bulk Email'}
+              </button>
+            </div>
+          </div>
         </div>
       )}
     </div>
