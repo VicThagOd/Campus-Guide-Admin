@@ -150,6 +150,7 @@ export default function DashboardPage() {
 
   const handleLogout = async () => {
     localStorage.removeItem("cg_admin_auth")
+    sessionStorage.removeItem("cg_admin_key")
     await (supabase.auth as any).signOut()
     window.location.reload()
   }

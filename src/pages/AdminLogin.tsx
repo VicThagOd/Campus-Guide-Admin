@@ -42,6 +42,7 @@ export default function AdminLogin({ onLoginSuccess }: { onLoginSuccess?: () => 
       if (hash === ADMIN_KEY_SHA256) {
         setFailedAttempts(0)
         localStorage.setItem('cg_admin_auth', 'true')
+        sessionStorage.setItem('cg_admin_key', masterKey.trim())
         if (onLoginSuccess) {
           onLoginSuccess()
         } else {

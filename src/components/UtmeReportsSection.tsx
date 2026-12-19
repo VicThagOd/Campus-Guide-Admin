@@ -89,6 +89,7 @@ export default function UtmeReportsSection() {
   const [emailSubject, setEmailSubject] = useState('')
   const [emailMessage, setEmailMessage] = useState('')
   const [testEmail, setTestEmail] = useState('')
+  const [adminMasterKey, setAdminMasterKey] = useState(() => sessionStorage.getItem('cg_admin_key') || '')
   const [sendingEmail, setSendingEmail] = useState(false)
   const [emailFeedback, setEmailFeedback] = useState<{
     type: 'success' | 'error'
@@ -222,6 +223,11 @@ export default function UtmeReportsSection() {
       const headers: Record<string, string> = {}
       if (bearerToken) {
         headers.Authorization = `Bearer ${bearerToken}`
+      }
+      const keyToSend = adminMasterKey.trim() || sessionStorage.getItem('cg_admin_key') || ''
+      if (keyToSend) {
+        headers['x-admin-key'] = keyToSend
+        sessionStorage.setItem('cg_admin_key', keyToSend)
       }
 
       const { data, error: fnErr } = await supabase.functions.invoke('send-bulk-email', {
@@ -816,6 +822,28 @@ export default function UtmeReportsSection() {
           )}
 
           <div className="space-y-4">
+            <div>
+              <label htmlFor="bulk-email-admin-key" className="mb-1.5 block text-xs font-semibold uppercase tracking-wider" style={{ color: MUTED }}>
+                Admin Master Key
+              </label>
+              <input
+                id="bulk-email-admin-key"
+                type="password"
+                value={adminMasterKey}
+                onChange={(e) => {
+                  setAdminMasterKey(e.target.value)
+                  if (e.target.value.trim()) {
+                    sessionStorage.setItem('cg_admin_key', e.target.value.trim())
+                  } else {
+                    sessionStorage.removeItem('cg_admin_key')
+                  }
+                }}
+                placeholder="Required to authorize sending"
+                className="w-full rounded-lg border bg-white px-3 py-2 text-sm focus:outline-none focus:border-[#2F4EA2]"
+                style={{ borderColor: BORDER, color: INK }}
+              />
+            </div>
+
             <div>
               <label htmlFor="bulk-email-audience" className="mb-1.5 block text-xs font-semibold uppercase tracking-wider" style={{ color: MUTED }}>
                 Recipients
