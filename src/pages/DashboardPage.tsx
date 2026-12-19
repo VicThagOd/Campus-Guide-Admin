@@ -45,6 +45,25 @@ type SectionId =
   | "freshers"
   | "ledger"
 
+const VALID_SECTIONS = new Set<SectionId>([
+  "utme",
+  "codes",
+  "notifications",
+  "updates",
+  "dates",
+  "accommodations",
+  "events",
+  "questions",
+  "emails",
+  "freshers",
+  "ledger",
+])
+
+function getSectionFromUrl(): SectionId | null {
+  const param = new URLSearchParams(window.location.search).get("section")
+  return param && VALID_SECTIONS.has(param as SectionId) ? (param as SectionId) : null
+}
+
 const sectionMeta: { id: SectionId; label: string; icon: React.ReactNode }[] = [
   { id: "notifications", label: "Push Notifications", icon: <Notification03Icon size={26} color={PRIMARY} /> },
   { id: "updates", label: "Updates", icon: <Notification03Icon size={26} color={PRIMARY} /> },
@@ -67,7 +86,33 @@ interface SiteStats {
 }
 
 export default function DashboardPage() {
-  const [activeSection, setActiveSection] = useState<SectionId | null>(null)
+  const [activeSection, setActiveSection] = useState<SectionId | null>(() => getSectionFromUrl())
+
+  useEffect(() => {
+    const onPopState = () => {
+      setActiveSection(getSectionFromUrl())
+    }
+    window.addEventListener("popstate", onPopState)
+    return () => window.removeEventListener("popstate", onPopState)
+  }, [])
+
+  const openSection = (id: SectionId) => {
+    const url = new URL(window.location.href)
+    url.searchParams.set("section", id)
+    window.history.pushState({ section: id }, "", url.toString())
+    setActiveSection(id)
+  }
+
+  const backToDashboard = () => {
+    if (window.history.state?.section) {
+      window.history.back()
+      return
+    }
+    const url = new URL(window.location.href)
+    url.searchParams.delete("section")
+    window.history.replaceState(null, "", url.toString())
+    setActiveSection(null)
+  }
   const [stats, setStats] = useState<SiteStats>({
     totalUsers: null,
     active24h: null,
@@ -115,7 +160,7 @@ export default function DashboardPage() {
         <div className="mx-auto max-w-5xl px-4 py-8">
           <div className="mb-6 flex items-center justify-between">
             <button
-              onClick={() => setActiveSection(null)}
+              onClick={backToDashboard}
               className="inline-flex items-center gap-1.5 rounded-lg border bg-white px-4 py-1.5 text-sm font-semibold transition-colors duration-150 hover:border-[#2F4EA2] hover:bg-[#F7F8FA] cursor-pointer"
               style={{ borderColor: BORDER, color: PRIMARY }}
             >
@@ -199,7 +244,7 @@ export default function DashboardPage() {
           {sectionMeta.map((section) => (
             <button
               key={section.id}
-              onClick={() => setActiveSection(section.id)}
+              onClick={() => openSection(section.id)}
               className="flex flex-col items-start gap-3 rounded-xl border bg-white p-6 text-left transition-colors duration-150 hover:border-[#2F4EA2] cursor-pointer"
               style={{ borderColor: BORDER }}
             >
